@@ -1,0 +1,181 @@
+{
+  "name": "WhatsApp Lead -> Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "7f783c3e-283f-4bd8-ad1a-a4f842839d74",
+      "name": "Webhook WhatsApp",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-40, 0],
+      "webhookId": "7f783c3e-283f-4bd8-ad1a-a4f842839d74"
+    },
+    {
+      "parameters": {
+        "jsCode": "const entry = $json.entry?.[0];\nconst change = entry?.changes?.[0]?.value ?? {};\nconst message = change.messages?.[0];\nconst contact = change.contacts?.[0];\n\nif (!message) {\n  return [{ json: { ok: false, motivo: 'evento sem mensagem' } }];\n}\n\nreturn [{\n  json: {\n    ok: true,\n    telefone: message.from,\n    nome: contact?.profile?.name ?? '',\n    texto: message.text?.body ?? '',\n    message_id: message.id,\n    recebido_em: new Date(Number(message.timestamp) * 1000).toISOString(),\n  },\n}];"
+      },
+      "id": "051b6a04-74df-4c32-a052-2e82a936c934",
+      "name": "Normaliza Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "38d5df31-5342-4a6c-98a1-5de9087b9d3c",
+              "leftValue": "={{ $json.telefone }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "14577c5d-d2dc-4b0d-9518-4426b3baeac8",
+      "name": "IF Tem Telefone",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.GOOGLE_SHEET_LEAD_ID }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $env.GOOGLE_SHEET_LEAD_TAB }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Telefone": "={{ $json.telefone }}",
+            "Nome": "={{ $json.nome }}",
+            "Mensagem": "={{ $json.texto }}",
+            "Recebido em": "={{ $json.recebido_em }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "8582abc2-1432-4b35-8ad9-b3633bcffc5a",
+      "name": "Grava Lead na Planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [700, -80]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true, \"lead\": $json.telefone } }}",
+        "options": {}
+      },
+      "id": "3d663a1e-bd71-42b3-ade8-cd837833f516",
+      "name": "Responde 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [960, -80]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"erro\": \"telefone ausente\" } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "b6e1fe70-39de-4b87-add9-70cec5230af7",
+      "name": "Responde 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [700, 120]
+    }
+  ],
+  "connections": {
+    "Webhook WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Normaliza Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normaliza Lead": {
+      "main": [
+        [
+          {
+            "node": "IF Tem Telefone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Tem Telefone": {
+      "main": [
+        [
+          {
+            "node": "Grava Lead na Planilha",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responde 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grava Lead na Planilha": {
+      "main": [
+        [
+          {
+            "node": "Responde 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

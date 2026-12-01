@@ -1,0 +1,172 @@
+{
+  "name": "Relatorio Diario de Vendas",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "c73e056d-d895-4c58-bc56-1a6eadcf9d33",
+      "name": "Todo Dia as 8h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-40, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.ORDERS_API_URL }}/orders",
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "status",
+              "value": "paid"
+            },
+            {
+              "name": "date",
+              "value": "={{ $now.toFormat('yyyy-MM-dd') }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.ORDERS_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "43d56fe3-2724-42d3-99e7-d8c0cf69c9c6",
+      "name": "Busca Vendas do Dia",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const pedidos = Array.isArray($json.orders) ? $json.orders : [];\nconst receita = pedidos.reduce((soma, p) => soma + Number(p.total ?? 0), 0);\nconst data = $now.toFormat('yyyy-MM-dd');\n\nreturn [{\n  json: {\n    data,\n    pedidos: pedidos.length,\n    receita: Number(receita.toFixed(2)),\n    ticket_medio: pedidos.length ? Number((receita / pedidos.length).toFixed(2)) : 0,\n  },\n}];"
+      },
+      "id": "4b7dbf61-bcbf-4c91-8e91-6270a9a2fb15",
+      "name": "Agrega Totais",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 0]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.GOOGLE_SHEET_REPORT_ID }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Historico"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Data": "={{ $json.data }}",
+            "Pedidos": "={{ $json.pedidos }}",
+            "Receita": "={{ $json.receita }}",
+            "Ticket medio": "={{ $json.ticket_medio }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "e89bad4a-4116-4762-b5c1-d3b9c0c745f1",
+      "name": "Grava Historico",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [720, 0]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.REPORT_EMAIL }}",
+        "subject": "=Vendas {{ $json.data }}: {{ $json.pedidos }} pedidos",
+        "message": "=Fechamento de {{ $json.data }}\n\nPedidos pagos: {{ $json.pedidos }}\nReceita: R$ {{ $json.receita }}\nTicket medio: R$ {{ $json.ticket_medio }}\n",
+        "options": {}
+      },
+      "id": "9c883a41-7c76-4f2b-8ffb-9c85004d7b39",
+      "name": "Envia Relatorio",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [980, 0]
+    }
+  ],
+  "connections": {
+    "Todo Dia as 8h": {
+      "main": [
+        [
+          {
+            "node": "Busca Vendas do Dia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca Vendas do Dia": {
+      "main": [
+        [
+          {
+            "node": "Agrega Totais",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agrega Totais": {
+      "main": [
+        [
+          {
+            "node": "Grava Historico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grava Historico": {
+      "main": [
+        [
+          {
+            "node": "Envia Relatorio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

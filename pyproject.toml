@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "n8n-flow-lint"
+version = "0.1.0"
+description = "Validador dos workflows n8n deste repositorio (estrutura, conexoes e segredos)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+n8n-validate = "n8n_flows.validate:main"
+
+[tool.setuptools.packages.find]
+include = ["n8n_flows*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

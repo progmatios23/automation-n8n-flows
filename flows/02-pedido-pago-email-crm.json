@@ -1,0 +1,191 @@
+{
+  "name": "Pedido Pago -> E-mail + CRM",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pedido-pago",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "c398911f-02b9-414f-a370-eeda24fbf09a",
+      "name": "Webhook Pedido Pago",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-40, 0],
+      "webhookId": "c398911f-02b9-414f-a370-eeda24fbf09a"
+    },
+    {
+      "parameters": {
+        "jsCode": "const pedido = $json.body ?? $json;\n\nif (!pedido.order_id) {\n  throw new Error('order_id ausente no corpo do webhook');\n}\n\nreturn [{\n  json: {\n    order_id: String(pedido.order_id),\n    status: String(pedido.status ?? '').toLowerCase(),\n    email: pedido.customer?.email ?? '',\n    total: Number(pedido.total ?? 0),\n    pago_em: pedido.paid_at ?? new Date().toISOString(),\n  },\n}];"
+      },
+      "id": "48e353d7-25f1-421e-adc5-57e695c0adb3",
+      "name": "Valida Pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [180, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d146fcb6-8661-4fc7-b342-04103e0111e1",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "paid",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e61daedd-4bdb-4e1e-94b4-a39dfd04e3bd",
+      "name": "IF Pago",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [420, 0]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Pedido {{ $json.order_id }} confirmado",
+        "message": "=Ola,\n\nRecebemos o pagamento do pedido {{ $json.order_id }} no valor de R$ {{ $json.total.toFixed(2) }}.\n\nO envio comeca a ser preparado hoje. Voce recebe o codigo de rastreio por e-mail.\n",
+        "options": {}
+      },
+      "id": "701a2514-7346-47f8-96d9-df3734ae0037",
+      "name": "Email Cliente",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [680, -120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CRM_WEBHOOK_URL }}",
+        "authentication": "none",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event: 'order.paid', order_id: $json.order_id, total: $json.total, paid_at: $json.pago_em }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "8c8ec3fb-cd08-463b-926a-49cba3c25132",
+      "name": "Cria Negocio no CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, -120]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.SLACK_CHANNEL_ID }}"
+        },
+        "text": "=Pedido {{ $json.order_id }} pago: R$ {{ $json.total.toFixed(2) }}",
+        "otherOptions": {}
+      },
+      "id": "71caf3c1-1093-4a61-9e28-cbd768cca6dd",
+      "name": "Avisa Time no Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [1200, -120]
+    },
+    {
+      "parameters": {},
+      "id": "e7cf7c5a-c443-4aea-9c43-22b3956c28b8",
+      "name": "Fim Sem Pagamento",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [680, 120]
+    }
+  ],
+  "connections": {
+    "Webhook Pedido Pago": {
+      "main": [
+        [
+          {
+            "node": "Valida Pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valida Pedido": {
+      "main": [
+        [
+          {
+            "node": "IF Pago",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Pago": {
+      "main": [
+        [
+          {
+            "node": "Email Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fim Sem Pagamento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Cliente": {
+      "main": [
+        [
+          {
+            "node": "Cria Negocio no CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cria Negocio no CRM": {
+      "main": [
+        [
+          {
+            "node": "Avisa Time no Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
