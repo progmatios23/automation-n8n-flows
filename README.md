@@ -116,6 +116,9 @@ cada expressão pelo valor fixo ou por uma credencial do nó. Nesse caso o
 validador continua aceitando o arquivo, porque ele proíbe apenas segredo
 literal — e você vai colocar o valor no nó, não no JSON versionado.
 
+Os nomes das variáveis estão em `.env.example`, com placeholders. O `.env` real
+não é versionado (está no `.gitignore`).
+
 Credenciais sugeridas:
 
 - **Google Sheets OAuth2** — escopo `spreadsheets`; a planilha precisa estar
